@@ -16,6 +16,7 @@ def clean_text(text):
 
     text = re.sub(r"[^a-z0-9.\s]", " ", text)
     text = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", text)
+    text = re.sub(r"(?<=\d),(?=\d)", "", text)
 
     text = re.sub(r"\s+", " ", text).strip()
     return text
