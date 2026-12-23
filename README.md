@@ -109,8 +109,8 @@ Download the dataset and place the three files in `data/raw/`.
 
 - [x] Step 1: Project setup and problem definition
 - [x] Step 2: Data understanding and EDA
-- [ ] Step 3: Data cleaning
-- [ ] Step 4: Normalization and feature extraction
+- [x] Step 3: Data cleaning
+- [x] Step 4: Normalization and feature extraction
 - [ ] Step 5: Blocking (candidate generation)
 - [ ] Step 6: Pair feature engineering
 - [ ] Step 7: Model training
