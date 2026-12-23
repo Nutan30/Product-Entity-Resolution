@@ -15,3 +15,5 @@ data/processed/*
 # ignore model binaries
 models/*
 !models/.gitkeep
+
+ER_IMPLEMENTATION_PLAN.md
