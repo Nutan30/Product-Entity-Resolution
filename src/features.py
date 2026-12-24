@@ -94,8 +94,6 @@ def create_pair_features(candidates, amazon, google, assignments, vectorizer):
     )
     if pairs["split"].isna().any() or google_splits.isna().any():
         raise ValueError("Candidate pairs contain a record without a split")
-    if not pairs["split"].equals(google_splits):
-        raise ValueError("Candidate pairs must have both records in the same split")
 
     amazon_names = pairs["idAmazon"].map(amazon_records["name_norm"]).fillna("").astype(str)
     google_names = pairs["idGoogleBase"].map(google_records["name_norm"]).fillna("").astype(str)

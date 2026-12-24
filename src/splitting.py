@@ -114,24 +114,20 @@ def filter_candidates_by_split(candidates, assignments):
         for (source, record_id), split in assignment_map.items()
         if source == "amazon"
     }
-    google_splits = {
-        record_id: split
-        for (source, record_id), split in assignment_map.items()
-        if source == "google"
-    }
-
     split_candidates = {}
     for k, frame in candidates.items():
         _check_columns(frame, ["idAmazon", "idGoogleBase"], f"k={k} candidates")
         pairs = frame.copy()
         pairs["amazon_split"] = pairs["idAmazon"].astype(str).map(amazon_splits)
-        pairs["google_split"] = pairs["idGoogleBase"].astype(str).map(google_splits)
-        if pairs[["amazon_split", "google_split"]].isna().any().any():
-            raise ValueError("Candidate pairs contain records without split assignments")
+        if pairs["amazon_split"].isna().any():
+            raise ValueError("Candidate pairs contain Amazon records without split assignments")
+        if not pairs["idGoogleBase"].astype(str).isin(
+            assignments.loc[assignments["source"] == "google", "record_id"].astype(str)
+        ).all():
+            raise ValueError("Candidate pairs contain Google records without split assignments")
         split_candidates[k] = {
             split: pairs.loc[
-                (pairs["amazon_split"] == split)
-                & (pairs["google_split"] == split),
+                pairs["amazon_split"] == split,
                 frame.columns,
             ].reset_index(drop=True)
             for split in SPLITS

@@ -42,7 +42,7 @@ class SplittingTests(unittest.TestCase):
         component_ids = first.set_index(["source", "record_id"])["component_id"]
         self.assertEqual(component_ids[("amazon", "a0")], component_ids[("google", "g1")])
 
-    def test_filter_keeps_only_pairs_with_both_records_in_same_split(self):
+    def test_filter_keeps_all_candidates_for_split_amazon_records(self):
         assignments = pd.DataFrame({
             "source": ["amazon", "amazon", "google", "google"],
             "record_id": ["a1", "a2", "g1", "g2"],
@@ -61,8 +61,11 @@ class SplittingTests(unittest.TestCase):
         self.assertEqual(list(zip(
             result["train"]["idAmazon"],
             result["train"]["idGoogleBase"],
-        )), [("a1", "g1")])
-        self.assertTrue(result["validation"].empty)
+        )), [("a1", "g1"), ("a1", "g2")])
+        self.assertEqual(list(zip(
+            result["validation"]["idAmazon"],
+            result["validation"]["idGoogleBase"],
+        )), [("a2", "g2")])
         self.assertTrue(result["test"].empty)
 
     def test_k_selection_uses_only_train_and_validation_metrics(self):

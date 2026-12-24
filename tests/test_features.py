@@ -92,6 +92,27 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(labeled["is_match"].tolist(), [1, 0, 1])
         self.assertEqual(labeled["idAmazon"].tolist(), self.candidates["idAmazon"].tolist())
 
+    def test_features_use_amazon_split_when_google_is_in_another_split(self):
+        vectorizer = fit_name_vectorizer(
+            self.amazon,
+            self.google,
+            self.assignments,
+        )
+        candidates = pd.DataFrame({
+            "idAmazon": ["a1"],
+            "idGoogleBase": ["g2"],
+        })
+
+        features = create_pair_features(
+            candidates,
+            self.amazon,
+            self.google,
+            self.assignments,
+            vectorizer,
+        )
+
+        self.assertEqual(features.loc[0, "split"], "train")
+
 
 if __name__ == "__main__":
     unittest.main()
