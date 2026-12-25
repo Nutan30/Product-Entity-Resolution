@@ -58,3 +58,45 @@ def normalize_text(text, stops=None):
     words = [replace_map.get(w, w) for w in words]
     words = [w for w in words if w not in stops]
     return " ".join(words)
+
+
+GENERIC_BRAND_WORDS = {
+    "software", "inc", "corp", "corporation", "ltd", "llc", "co", "company",
+}
+
+
+def brand_key(manufacturer):
+    """Strip generic corporate suffixes from a cleaned manufacturer string."""
+    if not isinstance(manufacturer, str):
+        return ""
+    words = [w for w in manufacturer.split() if w not in GENERIC_BRAND_WORDS]
+    return " ".join(words)
+
+
+def normalize_catalogs(amazon_clean, google_clean):
+    """Add normalized names and extracted brand keys to cleaned catalogs."""
+    amazon = amazon_clean.copy()
+    google = google_clean.copy()
+    for col in ("name_clean", "desc_clean", "manu_clean"):
+        amazon[col] = amazon[col].fillna("").astype(str)
+        google[col] = google[col].fillna("").astype(str)
+
+    amazon["brand_key"] = amazon["manu_clean"].apply(brand_key)
+    candidates = sorted(
+        {c for c in set(amazon["manu_clean"]) | set(amazon["brand_key"]) if len(c) >= 3},
+        key=len,
+        reverse=True,
+    )
+
+    def find_brand(name):
+        for candidate in candidates:
+            if name.startswith(candidate + " "):
+                return brand_key(candidate)
+        return ""
+
+    google["brand_found"] = google["name_clean"].apply(find_brand)
+    own_brand = google["manu_clean"].apply(brand_key)
+    google["brand_final"] = own_brand.where(own_brand != "", google["brand_found"])
+    amazon["name_norm"] = amazon["name_clean"].apply(normalize_text)
+    google["name_norm"] = google["name_clean"].apply(normalize_text)
+    return amazon, google

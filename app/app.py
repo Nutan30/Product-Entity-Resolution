@@ -19,8 +19,9 @@ FROZEN_FOREST_SETTINGS = {
     "random_state": 42,
 }
 FROZEN_THRESHOLDS = {
+    "LightGBM": 0.843491,
+    "Random forest": 0.873479,
     "Rule baseline": 0.830079,
-    "Random forest": 0.832858,
 }
 FEATURE_DESCRIPTIONS = {
     "name_jaro_winkler": "Character-level name similarity.",
@@ -28,6 +29,11 @@ FEATURE_DESCRIPTIONS = {
     "name_tfidf_cosine": "Character n-gram TF-IDF cosine similarity.",
     "manufacturer_match": "Whether both manufacturer values are present and equal.",
     "manufacturer_missing": "Whether either manufacturer value is missing.",
+    "brand_match": "Whether extracted/normalized brands are present and equal.",
+    "brand_missing": "Whether either extracted brand is missing.",
+    "number_jaccard": "Jaccard similarity of numbers extracted from normalized names.",
+    "number_conflict": "Whether both names have numbers with zero overlap.",
+    "model_code_match": "Whether both names share an alphanumeric model code.",
     "price_difference": "Relative price difference when prices are comparable.",
     "price_missing": "Whether either price is missing.",
     "price_currency_mismatch": "Whether the Google price has a known non-USD currency.",
@@ -91,8 +97,11 @@ def load_demo_data():
 
 
 @st.cache_resource
-def load_or_train_forest(train_features):
-    model_path = ROOT / "models" / "random_forest.joblib"
+def load_model(matcher, train_features):
+    if matcher == "Rule baseline":
+        return None
+    filename = "lightgbm.joblib" if matcher == "LightGBM" else "random_forest.joblib"
+    model_path = ROOT / "models" / filename
     if model_path.exists():
         return joblib.load(model_path)
     forest = RandomForestClassifier(**FROZEN_FOREST_SETTINGS)
@@ -138,7 +147,7 @@ def explain_pair(matcher, pair_features, score, threshold, forest):
                 if column in rule_weights else 0.0
             )
         else:
-            row["Forest global importance"] = float(
+            row["Model global importance"] = float(
                 forest.feature_importances_[FEATURE_COLUMNS.index(column)]
             )
         feature_rows.append(row)
@@ -147,7 +156,12 @@ def explain_pair(matcher, pair_features, score, threshold, forest):
         f"Model score: **{score:.4f}** — "
         f"{'above' if score >= threshold else 'below'} threshold **{threshold:.4f}**."
     )
-    if matcher == "Random forest":
+    if matcher == "LightGBM":
+        st.caption(
+            "Feature importance is global to the LightGBM model, not a local causal "
+            "attribution for this individual pair."
+        )
+    elif matcher == "Random forest":
         st.caption(
             "Feature importance is global to the forest, not a local causal "
             "attribution for this individual pair."
@@ -155,7 +169,7 @@ def explain_pair(matcher, pair_features, score, threshold, forest):
     display_columns = ["Feature", "Value", "Meaning"]
     display_columns.append(
         "Rule score contribution" if matcher == "Rule baseline"
-        else "Forest global importance"
+        else "Model global importance"
     )
     st.dataframe(
         pd.DataFrame(feature_rows)[display_columns],
@@ -187,8 +201,8 @@ def main():
         step=0.001,
         format="%.3f",
     )
-    forest = load_or_train_forest(train_features)
-    scores = get_scores(matcher, pair_features, forest)
+    model = load_model(matcher, train_features)
+    scores = get_scores(matcher, pair_features, model)
     scored_pairs = pair_features[["idAmazon", "idGoogleBase", "split"]].copy()
     scored_pairs["score"] = scores
     scored_pairs["predicted_match"] = scored_pairs["score"] >= threshold
@@ -277,7 +291,7 @@ def main():
                 pair_features.loc[selected_index],
                 scores[selected_index],
                 threshold,
-                forest,
+                model,
             )
 
 

@@ -67,6 +67,11 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(features.loc[1, "price_missing"], 1)
         self.assertEqual(features.loc[2, "price_currency_mismatch"], 1)
         self.assertEqual(features.loc[2, "price_difference"], 0.0)
+        self.assertEqual(features.loc[0, "brand_match"], 1)
+        self.assertEqual(features.loc[1, "brand_missing"], 1)
+        self.assertEqual(features.loc[0, "number_jaccard"], 0.0)
+        self.assertEqual(features.loc[0, "number_conflict"], 0)
+        self.assertEqual(features.loc[0, "model_code_match"], 0)
         self.assertTrue(np.isfinite(features[FEATURE_COLUMNS].to_numpy()).all())
 
     def test_match_labels_stay_aligned_with_candidate_order(self):

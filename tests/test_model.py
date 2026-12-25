@@ -58,7 +58,7 @@ class ModelTests(unittest.TestCase):
             self.assignments,
         )
 
-        self.assertIn(result["selected_model"], {"logistic_regression", "random_forest"})
+        self.assertIn(result["selected_model"], {"logistic_regression", "random_forest", "lightgbm"})
         for model in result["models"].values():
             self.assertEqual(model["train_metrics"]["true_pairs"], 3)
             self.assertEqual(model["train_metrics"]["blocking_misses"], 1)

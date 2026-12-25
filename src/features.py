@@ -4,6 +4,8 @@ from rapidfuzz import fuzz
 from rapidfuzz.distance import JaroWinkler
 from sklearn.feature_extraction.text import TfidfVectorizer
 
+from src.normalization import get_model_codes, get_numbers
+
 
 FEATURE_COLUMNS = [
     "name_jaro_winkler",
@@ -11,6 +13,11 @@ FEATURE_COLUMNS = [
     "name_tfidf_cosine",
     "manufacturer_match",
     "manufacturer_missing",
+    "brand_match",
+    "brand_missing",
+    "number_jaccard",
+    "number_conflict",
+    "model_code_match",
     "price_difference",
     "price_missing",
     "price_currency_mismatch",
@@ -161,12 +168,48 @@ def create_pair_features(candidates, amazon, google, assignments, vectorizer):
         manufacturer_match = (
             amazon_manufacturers.eq(google_manufacturers) & ~manufacturer_missing
         )
+        amazon_brands = (
+            pairs["idAmazon"].map(amazon_records["brand_key"]).fillna("").astype(str).str.lower().str.strip()
+            if "brand_key" in amazon_records.columns
+            else amazon_manufacturers
+        )
+        google_brands = (
+            pairs["idGoogleBase"].map(google_records["brand_final"]).fillna("").astype(str).str.lower().str.strip()
+            if "brand_final" in google_records.columns
+            else google_manufacturers
+        )
+        brand_missing = amazon_brands.eq("") | google_brands.eq("")
+        brand_match = amazon_brands.eq(google_brands) & ~brand_missing
+
+        number_jaccard = []
+        number_conflict = []
+        model_code_match = []
+        for left, right in zip(amazon_names, google_names):
+            left_nums = set(get_numbers(left))
+            right_nums = set(get_numbers(right))
+            if left_nums and right_nums:
+                union = left_nums | right_nums
+                inter = left_nums & right_nums
+                number_jaccard.append(len(inter) / len(union))
+                number_conflict.append(int(len(inter) == 0))
+            else:
+                number_jaccard.append(0.0)
+                number_conflict.append(0)
+            left_codes = set(get_model_codes(left))
+            right_codes = set(get_model_codes(right))
+            model_code_match.append(int(bool(left_codes & right_codes)))
+
         features = pd.DataFrame({
             "name_jaro_winkler": name_jaro_winkler,
             "name_token_set": name_token_set,
             "name_tfidf_cosine": tfidf_cosine,
             "manufacturer_match": manufacturer_match.astype(int),
             "manufacturer_missing": manufacturer_missing.astype(int),
+            "brand_match": brand_match.astype(int),
+            "brand_missing": brand_missing.astype(int),
+            "number_jaccard": number_jaccard,
+            "number_conflict": number_conflict,
+            "model_code_match": model_code_match,
             "price_difference": price_difference,
             "price_missing": price_missing.astype(int),
             "price_currency_mismatch": currency_mismatch.astype(int),

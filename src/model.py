@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+from lightgbm import LGBMClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 
@@ -14,6 +15,11 @@ MODEL_CONFIGS = {
     "random_forest": [
         {"max_depth": depth, "min_samples_leaf": leaf}
         for depth, leaf in ((4, 1), (8, 1), (None, 5))
+    ],
+    "lightgbm": [
+        {"max_depth": 4, "num_leaves": 15, "learning_rate": 0.05},
+        {"max_depth": 6, "num_leaves": 31, "learning_rate": 0.05},
+        {"max_depth": -1, "num_leaves": 15, "learning_rate": 0.1},
     ],
 }
 
@@ -50,6 +56,15 @@ def _make_estimator(model_name, parameters):
             n_estimators=150,
             n_jobs=-1,
             random_state=42,
+            **parameters,
+        )
+    if model_name == "lightgbm":
+        return LGBMClassifier(
+            class_weight="balanced",
+            n_estimators=200,
+            n_jobs=-1,
+            random_state=42,
+            verbose=-1,
             **parameters,
         )
     raise ValueError(f"Unknown model: {model_name}")
