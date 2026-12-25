@@ -27,6 +27,7 @@ def _check_columns(frame, required, name):
 
 
 def _get_full_similarity(amazon_names, google_names):
+    # Unsupervised character n-gram TF-IDF across catalog names prior to split assignment.
     all_names = list(amazon_names) + list(google_names)
     vectorizer = TfidfVectorizer(analyzer="char", ngram_range=(2, 4))
     try:

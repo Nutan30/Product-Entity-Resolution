@@ -16,4 +16,5 @@ data/processed/*
 models/*
 !models/.gitkeep
 
-.code0/tasks/*
+.code0/
+ER_IMPLEMENTATION_PLAN.md

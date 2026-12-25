@@ -1,11 +1,12 @@
 """Streamlit demo for the Amazon/Google product entity-resolution pipeline."""
 
+import joblib
 import pandas as pd
 import streamlit as st
 from sklearn.ensemble import RandomForestClassifier
 
 from src.baseline import evaluate_predictions, rule_scores
-from src.blocking import AMAZON_PATH, GOOGLE_PATH, OUTPUT_DIR, RAW_GOOGLE_PATH, TRUTH_PATH
+from src.blocking import AMAZON_PATH, GOOGLE_PATH, OUTPUT_DIR, RAW_GOOGLE_PATH, ROOT, TRUTH_PATH
 from src.features import FEATURE_COLUMNS, create_pair_features, fit_name_vectorizer
 
 
@@ -90,7 +91,10 @@ def load_demo_data():
 
 
 @st.cache_resource
-def train_frozen_forest(train_features):
+def load_or_train_forest(train_features):
+    model_path = ROOT / "models" / "random_forest.joblib"
+    if model_path.exists():
+        return joblib.load(model_path)
     forest = RandomForestClassifier(**FROZEN_FOREST_SETTINGS)
     forest.fit(train_features[FEATURE_COLUMNS], train_features["is_match"].astype(int))
     return forest
@@ -183,7 +187,7 @@ def main():
         step=0.001,
         format="%.3f",
     )
-    forest = train_frozen_forest(train_features)
+    forest = load_or_train_forest(train_features)
     scores = get_scores(matcher, pair_features, forest)
     scored_pairs = pair_features[["idAmazon", "idGoogleBase", "split"]].copy()
     scored_pairs["score"] = scores

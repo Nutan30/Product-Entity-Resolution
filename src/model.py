@@ -5,7 +5,7 @@ import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 
-from src.baseline import evaluate_predictions
+from src.baseline import _gold_pairs_for_split, _record_splits, evaluate_predictions
 from src.features import FEATURE_COLUMNS
 
 
@@ -62,27 +62,54 @@ def tune_model_threshold(probabilities, validation_features, truth, assignments)
     if len(probabilities) != len(validation_features) or not np.isfinite(probabilities).all():
         raise ValueError("Validation probabilities must be finite and aligned with features")
 
-    candidates = validation_features[["idAmazon", "idGoogleBase"]]
+    record_splits = _record_splits(assignments)
+    gold_pairs = _gold_pairs_for_split(truth, assignments, "validation")
+    pair_max_prob = {}
+    for amazon_id, google_id, prob in zip(
+        validation_features["idAmazon"].astype(str),
+        validation_features["idGoogleBase"].astype(str),
+        probabilities,
+    ):
+        if record_splits.get(("amazon", amazon_id)) != "validation":
+            raise ValueError("Candidates must use Amazon records from the requested split")
+        if ("google", google_id) not in record_splits:
+            raise ValueError("Candidates contain a Google record without a split assignment")
+        pair = (amazon_id, google_id)
+        if pair not in pair_max_prob or prob > pair_max_prob[pair]:
+            pair_max_prob[pair] = float(prob)
+
     thresholds = np.unique(np.concatenate((
         [0.0, np.nextafter(probabilities.max(), np.inf)],
         probabilities,
     )))
-    results = []
-    for threshold in thresholds:
-        predictions = candidates.loc[probabilities >= threshold]
-        metrics = evaluate_predictions(
-            predictions,
-            truth,
-            assignments,
-            "validation",
-            candidate_pairs=candidates,
-        )
-        results.append({
-            "threshold": float(threshold),
-            "f0_5": metrics["f0_5"],
-            "precision": metrics["precision"],
-        })
-    return max(results, key=lambda row: (row["f0_5"], row["precision"], row["threshold"]))
+    if not pair_max_prob or not gold_pairs:
+        return {"threshold": float(thresholds.max()), "f0_5": 0.0, "precision": 0.0}
+
+    pair_probs = np.fromiter(pair_max_prob.values(), dtype=float)
+    pair_is_true = np.fromiter(
+        (pair in gold_pairs for pair in pair_max_prob), dtype=np.int64
+    )
+    order = np.argsort(pair_probs, kind="mergesort")
+    sorted_probs = pair_probs[order]
+    sorted_true = pair_is_true[order]
+    suffix_true = np.cumsum(sorted_true[::-1])[::-1]
+    suffix_total = np.arange(len(sorted_probs), 0, -1)
+
+    start_indices = np.searchsorted(sorted_probs, thresholds, side="left")
+    tp = np.where(start_indices < len(sorted_probs), suffix_true[np.minimum(start_indices, len(sorted_probs) - 1)], 0)
+    pred_count = np.where(start_indices < len(sorted_probs), suffix_total[np.minimum(start_indices, len(sorted_probs) - 1)], 0)
+
+    precision = np.divide(tp, pred_count, out=np.zeros_like(tp, dtype=float), where=pred_count > 0)
+    recall = tp / len(gold_pairs)
+    denom = 0.25 * precision + recall
+    f0_5 = np.divide(1.25 * precision * recall, denom, out=np.zeros_like(denom, dtype=float), where=denom > 0)
+
+    best_idx = max(range(len(thresholds)), key=lambda i: (float(f0_5[i]), float(precision[i]), float(thresholds[i])))
+    return {
+        "threshold": float(thresholds[best_idx]),
+        "f0_5": float(f0_5[best_idx]),
+        "precision": float(precision[best_idx]),
+    }
 
 
 def _evaluate_model(estimator, threshold, features, truth, assignments, split):
