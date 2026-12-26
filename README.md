@@ -118,6 +118,8 @@ venv\Scripts\activate        # Windows (cmd)
 # source venv/bin/activate   # macOS / Linux
 
 pip install -r requirements.txt
+# Optional: for running Jupyter notebooks locally
+# pip install -r requirements-dev.txt
 ```
 
 Download the dataset and place the three files in `data/raw/`.
@@ -140,7 +142,7 @@ Launch the local demo from the repository root with:
 streamlit run app/app.py
 ```
 
-The demo generates top-10 candidates and loads the saved Phase 4 model (`models/lightgbm.joblib` or `models/random_forest.joblib`) or rule baseline. Its threshold slider changes predictions without retraining; displayed quality metrics use the validation split. The explanation view shows pair feature values and either rule-score contributions or global model feature importance (not pair-specific causal attribution).
+The demo generates top-10 candidates and loads the saved Phase 4 model (`models/lightgbm.joblib` or `models/random_forest.joblib`) or rule baseline. Its threshold slider changes predictions without retraining; displayed quality metrics use the validation split. The explanation view shows pair feature values and either rule-score contributions or global model feature importance (not pair-specific causal attribution). For Streamlit Community Cloud deployment (where `data/` and `models/` are gitignored), upload a `.zip` of `data/` and `models/` to a GitHub Release and set `DEMO_BUNDLE_URL` in Streamlit Secrets so the app downloads them on startup.
 
 ## Roadmap
 

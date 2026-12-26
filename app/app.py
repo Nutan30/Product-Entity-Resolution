@@ -1,8 +1,15 @@
 """Streamlit demo for the Amazon/Google product entity-resolution pipeline."""
 
+import os
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
 import joblib
 import pandas as pd
 import streamlit as st
+from lightgbm import LGBMClassifier
 from sklearn.ensemble import RandomForestClassifier
 
 from src.baseline import evaluate_predictions, rule_scores
@@ -10,6 +17,16 @@ from src.blocking import AMAZON_PATH, GOOGLE_PATH, OUTPUT_DIR, RAW_GOOGLE_PATH, 
 from src.features import FEATURE_COLUMNS, create_pair_features, fit_name_vectorizer
 
 
+FROZEN_LIGHTGBM_SETTINGS = {
+    "class_weight": "balanced",
+    "max_depth": 6,
+    "num_leaves": 31,
+    "learning_rate": 0.05,
+    "n_estimators": 200,
+    "n_jobs": -1,
+    "random_state": 42,
+    "verbose": -1,
+}
 FROZEN_FOREST_SETTINGS = {
     "class_weight": "balanced",
     "max_depth": None,
@@ -40,13 +57,59 @@ FEATURE_DESCRIPTIONS = {
 }
 
 
+def _get_bundle_url():
+    url = os.environ.get("DEMO_BUNDLE_URL", "").strip()
+    if url:
+        return url
+    try:
+        return str(st.secrets.get("DEMO_BUNDLE_URL", "")).strip()
+    except Exception:
+        return ""
+
+
+def ensure_demo_assets(required_paths):
+    """Download and extract demo data/models zip when DEMO_BUNDLE_URL is configured."""
+    if all(path.exists() for path in required_paths):
+        return
+    bundle_url = _get_bundle_url()
+    if not bundle_url:
+        return
+
+    root_resolved = ROOT.resolve()
+    with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp_file:
+        tmp_path = Path(tmp_file.name)
+    try:
+        urllib.request.urlretrieve(bundle_url, tmp_path)
+        with zipfile.ZipFile(tmp_path) as archive:
+            for member in archive.infolist():
+                target = (root_resolved / member.filename).resolve()
+                if not str(target).startswith(str(root_resolved)):
+                    raise ValueError(f"Unsafe zip member path: {member.filename}")
+            archive.extractall(root_resolved)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
 @st.cache_data(show_spinner="Loading catalogs and building candidate features...")
 def load_demo_data():
-    required_paths = (AMAZON_PATH, GOOGLE_PATH, RAW_GOOGLE_PATH, TRUTH_PATH)
+    assignments_path = OUTPUT_DIR / "split_assignments.csv"
+    train_features_path = OUTPUT_DIR / "pair_features_k10_train.csv"
+    required_paths = (
+        AMAZON_PATH,
+        GOOGLE_PATH,
+        RAW_GOOGLE_PATH,
+        TRUTH_PATH,
+        assignments_path,
+        train_features_path,
+    )
+    ensure_demo_assets(required_paths)
+
     missing_paths = [str(path) for path in required_paths if not path.exists()]
     if missing_paths:
         raise FileNotFoundError(
-            "Required dataset files are missing: " + ", ".join(missing_paths)
+            "Required data files are missing. Run `python -m src.pipeline` locally "
+            "or set `DEMO_BUNDLE_URL` (in environment or Streamlit Secrets) to a zip "
+            "containing `data/` and `models/`. Missing: " + ", ".join(missing_paths)
         )
 
     amazon = pd.read_csv(AMAZON_PATH, dtype={"id": str})
@@ -62,17 +125,6 @@ def load_demo_data():
     )
     google["price_currency"] = google["id"].map(currency_by_id).fillna("")
     truth = pd.read_csv(TRUTH_PATH, dtype=str)
-    assignments_path = OUTPUT_DIR / "split_assignments.csv"
-    train_features_path = OUTPUT_DIR / "pair_features_k10_train.csv"
-    missing_outputs = [
-        str(path) for path in (assignments_path, train_features_path)
-        if not path.exists()
-    ]
-    if missing_outputs:
-        raise FileNotFoundError(
-            "Run notebooks/splitting_features.ipynb and notebooks/baseline.ipynb "
-            "first; missing processed data: " + ", ".join(missing_outputs)
-        )
 
     assignments = pd.read_csv(assignments_path, dtype={"record_id": str})
     train_features = pd.read_csv(
@@ -104,9 +156,13 @@ def load_model(matcher, train_features):
     model_path = ROOT / "models" / filename
     if model_path.exists():
         return joblib.load(model_path)
-    forest = RandomForestClassifier(**FROZEN_FOREST_SETTINGS)
-    forest.fit(train_features[FEATURE_COLUMNS], train_features["is_match"].astype(int))
-    return forest
+    estimator = (
+        LGBMClassifier(**FROZEN_LIGHTGBM_SETTINGS)
+        if matcher == "LightGBM"
+        else RandomForestClassifier(**FROZEN_FOREST_SETTINGS)
+    )
+    estimator.fit(train_features[FEATURE_COLUMNS], train_features["is_match"].astype(int))
+    return estimator
 
 
 def validation_truth(truth, assignments):
