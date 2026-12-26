@@ -1,10 +1,15 @@
 """Streamlit demo for the Amazon/Google product entity-resolution pipeline."""
 
 import os
+import sys
 import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 import joblib
 import pandas as pd
